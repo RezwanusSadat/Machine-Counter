@@ -45,9 +45,15 @@ td.n{text-align:center;font-variant-numeric:tabular-nums}
 #dz:hover,#dz.over{background:color-mix(in srgb,var(--pr) 14%,var(--card))}
 #dz:focus-visible{outline:3px solid var(--pr)}
 #addrow[hidden]{display:none}
+#ld{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center;background:color-mix(in srgb,var(--bg) 88%,transparent)}
+#ld[hidden]{display:none}
+#ld i{width:64px;height:64px;border-radius:50%;border:6px solid var(--bd);border-top-color:var(--pr);animation:spin .9s linear infinite}
+#ld b{font-size:18px}
+@keyframes spin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
+<div id="ld" role="status" hidden><i></i><b id="ldt">Reading report...</b><span class="mu">Please wait until the machine list appears.</span></div>
 <div class="w">
 <div id="inp">
 <label id="dz" tabindex="0"><input type="file" id="fp" accept=".pdf,.docx,application/pdf" hidden>
@@ -246,6 +252,7 @@ function textLines(it){var L=[];it.slice().sort(function(a,b){return b.y-a.y}).f
 async function extractPdf(pdf,O){
  var sum=[],sec=[],bad=[],prev=null,cv=null,isRep=false;
  for(var p=1;p<=pdf.numPages;p++){
+  loading("Reading page "+p+" of "+pdf.numPages+"...");
   var page=await pdf.getPage(p),tc=await page.getTextContent();
   var it=tc.items.filter(function(i){return i.str.trim()}).map(function(i){return{s:i.str.trim(),x:i.transform[4],y:i.transform[5],h:i.height||10,w:i.width||0}});
   if(p===1)cv=cover(textLines(it));
@@ -294,9 +301,14 @@ function show(res,file){var msg=$("msg");msg.className="mu";
  rows=[];hist=[];addList(res.rows);$("inp").open=false;
  var c=res.cover||{},co=c.company||(window.prompt&&window.prompt("Company name was not found on the cover page. Type it:"))||"Unknown company";
  meta={company:co,date:c.date||"",file:file||$("sn").value||"Report"};msg.textContent=res.note;autoPublish(res.note)}
+var busy=false;
+function loading(t){$("ld").hidden=!t;if(t)$("ldt").textContent=t}
+// gives the browser a moment to draw the spinner before heavy reading starts
+function paint(){return new Promise(function(r){setTimeout(r,60)})}
 async function readPdf(file){
  var msg=$("msg");msg.className="mu";msg.textContent="Reading report...";$("sn").value=file.name.replace(/\.[^.]+$/,"");
  try{
+  busy=true;loading("Reading report...");await paint();
   if(/\.docx$/i.test(file.name)){
    if(!window.JSZip)throw new Error("Word library not loaded");
    var zip=await JSZip.loadAsync(await file.arrayBuffer()),f=zip.file("word/document.xml");
@@ -305,8 +317,9 @@ async function readPdf(file){
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
   var pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false,verbosity:0}).promise;
   show(await extractPdf(pdf,pdfjsLib.OPS),file.name)
- }catch(e){warn("Could not read this file as a PDF or Word report ("+(e&&e.message||e)+").")}}
-function takeFile(f){if(!f)return;if(!/\.(pdf|docx)$/i.test(f.name)){warn("Only PDF or Word (.docx) reports are accepted.");return}readPdf(f)}
+ }catch(e){warn("Could not read this file as a PDF or Word report ("+(e&&e.message||e)+").")}
+ finally{busy=false;loading("")}}
+function takeFile(f){if(!f||busy)return;if(!/\.(pdf|docx)$/i.test(f.name)){warn("Only PDF or Word (.docx) reports are accepted.");return}readPdf(f)}
 $("fp").onchange=function(){var f=this.files[0];this.value="";takeFile(f)};
 $("dz").onkeydown=function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();$("fp").click()}};
 // files can be dropped anywhere on the page, so a near miss does not open the file in the browser
@@ -342,7 +355,8 @@ async function ocrImage(b,m,tag){
  var d=(await ocrW.recognize(b)).data,ws=d.words||[];
  if(!ws.length&&d.blocks)d.blocks.forEach(function(bl){(bl.paragraphs||[]).forEach(function(p){(p.lines||[]).forEach(function(l){(l.words||[]).forEach(function(w){ws.push(w)})})})});
  return ocrRows(ws)}
-async function readPhotos(fs){var m=$("msg"),all=[],ai=!!smp;if(!$("sn").value)$("sn").value="Photo list";
+async function readPhotos(fs){loading("Reading photo...");try{await readPhotosNow(fs)}finally{loading("")}}
+async function readPhotosNow(fs){var m=$("msg"),all=[],ai=!!smp;if(!$("sn").value)$("sn").value="Photo list";
  try{for(var n=0;n<fs.length;n++){var tag="photo "+(n+1)+" of "+fs.length;
    if(ai){m.textContent="Reading "+tag+" with Claude (can take up to a minute)...";
     var b=await shrink(fs[n]);
