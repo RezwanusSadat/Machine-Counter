@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Machine Counter</title>
-<meta name="claude:search" content="A tap-to-count tool for verifying machine quantities against an energy assessment report. Paste or load a machine list, tap a model name to count it, and compare counted against total. Similar to a tally counter or inventory checklist.">
+<meta name="claude:search" content="A tap-to-count tool for verifying machine quantities against an energy assessment report. Load a PDF or Word report, tap a model name to count it, and compare counted against total. Similar to a tally counter or inventory checklist.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mu:#667085;--bd:#d9dde3;--pr:#2457c5;--ok:#1a7f4b;--wa:#b26a00;--er:#c62828;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -40,36 +40,35 @@ td.n{text-align:center;font-variant-numeric:tabular-nums}
 .sm{padding:0;width:24px;height:32px;min-width:0;margin:0 1px}
 .gr td{background:var(--bg);font-weight:700;color:var(--mu)}
 #msg.warn{color:var(--er);font-weight:700;border:1px solid var(--er);border-radius:10px;padding:8px 12px}
+#dz{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:190px;padding:20px;margin-bottom:8px;text-align:center;background:var(--card);border:2px dashed var(--pr);border-radius:14px;cursor:pointer}
+#dz b{font-size:18px}#dz .ic{font-size:38px}
+#dz:hover,#dz.over{background:color-mix(in srgb,var(--pr) 14%,var(--card))}
+#dz:focus-visible{outline:3px solid var(--pr)}
+#addrow[hidden]{display:none}
 </style>
 </head>
 <body>
 <div class="w">
+<div id="inp">
+<label id="dz" tabindex="0"><input type="file" id="fp" accept=".pdf,.docx,application/pdf" hidden>
+ <span class="ic">&#128196;</span>
+ <b>Drag and drop your report here</b>
+ <span class="mu">or tap to choose a PDF or Word (.docx) file</span>
+</label>
+<div class="row"><button id="smp" class="p" hidden></button><label class="mu" id="phl" hidden>Photo of printed list: <input type="file" id="fph" accept="image/*" multiple style="width:auto"></label></div>
+</div>
+
+<p class="mu" id="msg"></p>
+
+<details id="pv" hidden><summary>Previous data</summary><div id="pvl"></div></details>
+
+<div class="row"><span style="position:relative;flex:1;min-width:140px"><input id="q" placeholder="Search model, brand or machine" style="padding-right:30px"><button id="qx" aria-label="Clear search" hidden style="position:absolute;right:4px;top:50%;transform:translateY(-50%);width:24px;height:24px;padding:0;border:0;background:transparent;color:var(--mu);font-size:18px;line-height:1">&times;</button></span><button id="shr">Copy link</button><button id="ed">Edit mode</button></div>
+<div class="row" id="addrow" hidden><input id="nm" placeholder="Machine" style="flex:1;min-width:110px"><input id="nb" placeholder="Brand" style="flex:1;min-width:90px"><input id="nd" placeholder="Model" style="flex:1;min-width:110px"><input id="nt" type="number" min="0" placeholder="Qty" style="width:80px"><button id="one">Add row</button></div>
 <div class="bar">
  <div><div class="mu">Counted / Total</div><div class="big" id="sum">0 / 0</div></div>
  <div class="pb"><i id="pg"></i></div>
  <button id="undo">Undo</button><button id="rst">Reset counts</button><button id="clr" class="d">Reset all data</button>
 </div>
-
-<details id="inp" open>
-<summary>1. Load machine list</summary>
-<p class="mu">Paste rows copied from a PDF, Word or Excel table. Columns: Machine, Brand, Model, Qty (tab, comma or 2+ spaces apart). Lines with only a name set the machine group; lines with Model and Qty reuse the last brand.</p>
-<textarea id="ta" placeholder="Sewing Machine&#9;Brother&#9;S-7190A-913P&#9;36&#10;Brother&#9;KE-430HS-03&#9;4&#10;JUKI&#9;MF7923ND&#9;8"></textarea>
-<div class="row">
- <button class="p" id="add">Add from text</button>
- <button id="rep">Replace all</button>
- <button id="smp" hidden></button>
- <label class="mu">Or file (.txt / .csv): <input type="file" id="fi" accept=".txt,.csv,.tsv" style="width:auto"></label>
- <label class="mu">PDF or Word report: <input type="file" id="fp" accept=".pdf,.docx,application/pdf" style="width:auto"></label>
- <label class="mu" id="phl" hidden>Photo of printed list: <input type="file" id="fph" accept="image/*" multiple style="width:auto"></label>
-</div>
-<div class="row"><input id="nm" placeholder="Machine" style="flex:1;min-width:110px"><input id="nb" placeholder="Brand" style="flex:1;min-width:90px"><input id="nd" placeholder="Model" style="flex:1;min-width:110px"><input id="nt" type="number" min="0" placeholder="Qty" style="width:80px"><button id="one">Add row</button></div>
-</details>
-
-<p class="mu" id="msg"></p>
-
-<details id="pv" hidden><summary>2. Previous data</summary><div id="pvl"></div></details>
-
-<div class="row"><span style="position:relative;flex:1;min-width:140px"><input id="q" placeholder="Search model, brand or machine" style="padding-right:30px"><button id="qx" aria-label="Clear search" hidden style="position:absolute;right:4px;top:50%;transform:translateY(-50%);width:24px;height:24px;padding:0;border:0;background:transparent;color:var(--mu);font-size:18px;line-height:1">&times;</button></span><button id="shr">Share link</button><button id="ed">Edit mode</button><button id="exp">Copy result</button></div>
 <div class="sc"><table><thead><tr><th style="width:19%">Brand</th><th style="width:40%">Model (tap)</th><th class="n" style="width:11%">Total</th><th class="n" style="width:13%">Counted</th><th class="n" style="width:17%">Fix</th></tr></thead><tbody id="tb"></tbody></table></div>
 <div class="row adm"><input id="sn" placeholder="Sample name (for default sample)" style="flex:1;min-width:140px"><button id="sv">Save as default sample</button></div>
 <details id="gh" class="adm"><summary>Publish settings (only for the person who updates the sample)</summary>
@@ -113,7 +112,8 @@ function render(){
   if(r.m!==last){h+='<tr class="gr"><td colspan="5">'+esc(r.m||"-")+"</td></tr>";last=r.m}
   var mc=em?'<td contenteditable data-e="d" data-r="'+i+'">'+esc(r.d)+'</td>':'<td><button class="mb'+(r.t>0&&r.c===r.t?" b-ok":r.c>r.t?" b-er":"")+'" data-i="'+i+'">'+esc(r.d)+'</button></td>';
   var tc=em?'<td class="n" contenteditable data-e="t" data-r="'+i+'">'+r.t+'</td>':'<td class="n">'+r.t+'</td>';
-  h+='<tr><td contenteditable data-e="b" data-r="'+i+'">'+esc(r.b)+'</td>'+mc+tc+'<td class="n c '+cl+'">'+r.c+'</td><td class="n"><button class="sm" data-m="'+i+'">&minus;</button><button class="sm" data-x="'+i+'">&times;</button></td></tr>'});
+  var bc=em?'<td contenteditable data-e="b" data-r="'+i+'">'+esc(r.b)+'</td>':'<td>'+esc(r.b)+'</td>';
+  h+='<tr>'+bc+mc+tc+'<td class="n c '+cl+'">'+r.c+'</td><td class="n"><button class="sm" data-m="'+i+'">&minus;</button><button class="sm" data-x="'+i+'">&times;</button></td></tr>'});
  $("tb").innerHTML=h||'<tr><td colspan="5" class="mu">No machines loaded yet.</td></tr>';
  $("sum").textContent=C+" / "+T;$("pg").style.width=(T?Math.min(100,C/T*100):0)+"%"}
 $("tb").onclick=function(e){var t=e.target.closest("button");if(!t)return;var i;
@@ -124,17 +124,12 @@ $("tb").onclick=function(e){var t=e.target.closest("button");if(!t)return;var i;
 $("undo").onclick=function(){var i=hist.pop();if(i!==undefined&&rows[i]&&rows[i].c>0){rows[i].c--;save();render()}};
 var armed=false;$("rst").onclick=function(){var b=this;if(!armed){armed=true;b.textContent="Tap again to confirm";setTimeout(function(){armed=false;b.textContent="Reset counts"},2500);return}
  armed=false;b.textContent="Reset counts";rows.forEach(function(r){r.c=0});hist=[];save();render()};
-var carm=false;$("clr").onclick=function(){var b=this;if(!carm){carm=true;b.textContent="Tap again to remove ALL data";setTimeout(function(){carm=false;b.textContent="Reset all data"},3000);return}carm=false;b.textContent="Reset all data";rows=[];hist=[];$("ta").value="";$("q").value="";try{localStorage.removeItem(K);localStorage.removeItem("mc_last");history.replaceState(null,"",location.href.split("#")[0])}catch(e){}render();$("inp").open=true;$("msg").textContent="All data removed."};
-$("add").onclick=function(){addList(parse($("ta").value));$("ta").value=""};
-$("rep").onclick=function(){if(!$("ta").value.trim())return;meta=null;rows=[];hist=[];addList(parse($("ta").value));$("ta").value=""};
+var carm=false;$("clr").onclick=function(){var b=this;if(!carm){carm=true;b.textContent="Tap again to remove ALL data";setTimeout(function(){carm=false;b.textContent="Reset all data"},3000);return}carm=false;b.textContent="Reset all data";rows=[];hist=[];$("q").value="";try{localStorage.removeItem(K);localStorage.removeItem("mc_last");history.replaceState(null,"",location.href.split("#")[0])}catch(e){}render();$("inp").open=true;$("msg").textContent="All data removed."};
 $("one").onclick=function(){var d=$("nd").value.trim(),t=+$("nt").value;if(!d||!t)return;addList([[$("nm").value.trim(),$("nb").value.trim(),d,t]]);$("nd").value="";$("nt").value=""};
-$("fi").onchange=function(){var f=this.files[0];this.value="";if(!f)return;if(/\.pdf$/i.test(f.name)||f.type==="application/pdf"){readPdf(f);return}var r=new FileReader();r.onload=function(){var t=String(r.result);if(/[\u0000\uFFFD]/.test(t)){$("msg").textContent="This file is not plain text. Use the PDF report button for PDFs.";return}$("ta").value=t};r.readAsText(f)};
 var _r=render;render=function(){$("qx").hidden=!$("q").value;_r()};
 $("q").oninput=render;$("qx").onclick=function(){$("q").value="";render();$("q").focus()};
-$("exp").onclick=function(){var t="Machine\tBrand\tModel\tTotal\tCounted\tDiff\n"+rows.map(function(r){return[r.m,r.b,r.d,r.t,r.c,r.c-r.t].join("\t")}).join("\n");
- try{navigator.clipboard.writeText(t).then(function(){$("msg").textContent="Copied. Paste into Excel."},function(){$("ta").value=t;$("msg").textContent="Copy blocked; result placed in the text box."})}catch(e){$("ta").value=t;$("msg").textContent="Result placed in the text box."}};
 $("tb").addEventListener("focusout",function(e){var t=e.target;if(t.dataset&&t.dataset.e&&rows[+t.dataset.r]){var f=t.dataset.e,v=t.textContent.trim();if(f==="t"){rows[+t.dataset.r].t=parseInt(v,10)||0;render()}else rows[+t.dataset.r][f]=v;save();saveLast()}});
-$("ed").onclick=function(){em=!em;this.textContent=em?"Done editing":"Edit mode";render()};
+$("ed").onclick=function(){em=!em;this.textContent=em?"Done editing":"Edit mode";$("addrow").hidden=!em;render()};
 function joinIt(a){a=a.slice().sort(function(p,z){return Math.abs(p.y-z.y)<3?p.x-z.x:z.y-p.y});var t="",pv=null;
  a.forEach(function(i){if(pv){var same=Math.abs(pv.y-i.y)<3;var gap=same?i.x-(pv.x+(pv.w||0)):9;if(/-$/.test(t)||/^-/.test(i.s)||(same&&pv.w&&gap<1.2))t+=i.s;else t+=" "+i.s}else t=i.s;pv=i});return t}
 function pageRows(it){
@@ -308,7 +303,13 @@ async function readPdf(file){
   var pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false,verbosity:0}).promise;
   show(await extractPdf(pdf,pdfjsLib.OPS),file.name)
  }catch(e){warn("Could not read this file as a PDF or Word report ("+(e&&e.message||e)+").")}}
-$("fp").onchange=function(){var f=this.files[0];if(f)readPdf(f);this.value=""};
+function takeFile(f){if(!f)return;if(!/\.(pdf|docx)$/i.test(f.name)){warn("Only PDF or Word (.docx) reports are accepted.");return}readPdf(f)}
+$("fp").onchange=function(){var f=this.files[0];this.value="";takeFile(f)};
+$("dz").onkeydown=function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();$("fp").click()}};
+// files can be dropped anywhere on the page, so a near miss does not open the file in the browser
+["dragenter","dragover"].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault();$("dz").classList.add("over")})});
+document.addEventListener("dragleave",function(e){if(!e.relatedTarget)$("dz").classList.remove("over")});
+document.addEventListener("drop",function(e){e.preventDefault();$("dz").classList.remove("over");takeFile(e.dataTransfer&&e.dataTransfer.files[0])});
 var smp=null;
 try{if(window.claude&&claude.use)claude.use("sample").then(function(x){if(x){smp=x;$("phl").hidden=false}}).catch(function(){})}catch(e){}
 function shrink(f,ocr){return new Promise(function(res,rej){var u=URL.createObjectURL(f),im=new Image();im.onload=function(){var mx=Math.max(im.width,im.height),k=ocr?Math.min(2.5,2200/mx):Math.min(1,1800/mx),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);var x=c.getContext("2d");if(ocr)x.filter="grayscale(1) contrast(1.3)";x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(function(b){b?res(b):rej(new Error("image"))},"image/jpeg",0.9)};im.onerror=function(){rej(new Error("Cannot open image"))};im.src=u})}
@@ -350,7 +351,7 @@ async function readPhotos(fs){var m=$("msg"),all=[],ai=!!smp;if(!$("sn").value)$
   if(!all.length){m.textContent="No machine rows found in the photo. Try a clearer, straighter photo with the whole table in view.";return}
   meta=null;rows=[];hist=[];addList(all);$("inp").open=false;
   m.textContent=all.length+" row(s) read from photo. "+(ai?"":"OCR can misread characters (for example 5 as S, 8 as B). ")+"Tap Edit mode and check every model and total against the paper."
- }catch(e){m.textContent=e&&e.code==="not_granted"?"Permission to use Claude was declined.":"Photo read failed ("+((e&&e.message)||e)+"). Use paste instead."}}
+ }catch(e){m.textContent=e&&e.code==="not_granted"?"Permission to use Claude was declined.":"Photo read failed ("+((e&&e.message)||e)+"). Try a PDF or Word report instead."}}
 $("fph").onchange=function(){var fs=[].slice.call(this.files);this.value="";if(fs.length&&(smp||window.Tesseract))readPhotos(fs)};
 try{if(window.Tesseract)$("phl").hidden=false}catch(e){}
 try{localStorage.removeItem(K)}catch(e){}
@@ -416,7 +417,7 @@ async function dec(c){var u=unb64(c.slice(1));if(c[0]==="z")u=await pipe(u,Decom
 $("shr").onclick=async function(){var m=$("msg");if(!rows.length){m.textContent="Load a machine list first, then share.";return}
  try{var url=location.href.split("#")[0]+"#l="+await enc(pack());
   try{await navigator.clipboard.writeText(url);m.textContent="Share link copied ("+rows.length+" rows, counts not included). Anyone opening it gets this list."}
-  catch(e){$("ta").value=url;$("inp").open=true;m.textContent="Copy the link from the text box."}
+  catch(e){window.prompt("Copy this link:",url);m.textContent=""}
  }catch(e){m.textContent="Could not build the link ("+((e&&e.message)||e)+")."}};
 (async function(){var t="",src="";
  try{var h=location.hash;if(h.indexOf("#l=")===0){t=await dec(h.slice(3));src="shared link"}}catch(e){$("msg").textContent="The shared link looks damaged."}
