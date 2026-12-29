@@ -161,7 +161,8 @@ function pageRows(it){
    r[c[0]]=l?l.s:""})});
  return rs.map(function(r){return[r.ms,r.bs,r.d,r.t]})}
 // ---- table-cell based report reader ----
-var RQ=/^(q|qty\.?|q'ty|q’ty|qnty|quanti(ty)?)$/i,RM=/^model(\s*(no\.?|number|name))?$/i,RB=/^(brand(\s*name)?|manufacturer|make)$/i;
+var QV=/^\d{1,5}(sets?|lots?|nos?\.?|pcs\.?|units?)?$/i;
+var RQ=/^(q|qty\.?|q'ty|q’ty|qnty|quanti(ty)?)(\s*\(?\s*(nos?|pcs|sets?|units?)\.?\s*\)?)?$/i,RM=/^model(s)?(\s*(no\.?|number|name))?(\s*[\/&(,+-]\s*(type|capacity|size|series|rating)?\s*\)?)?$/i,RB=/^(brand(\s*name)?|manufacturer|make)(\s*\/\s*(origin|country|manufacturer))?$/i;
 function geometry(ol,O){
  var ctm=[1,0,0,1,0,0],st=[],pend=[],rects=[],lines=[];
  function mul(a,b){return[a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]]}
@@ -212,13 +213,14 @@ function cellRows(it,g,prev){
    var y=(c.y0+c.y1)/2,model=cellText(it,c,mid(d),half);
    var at=function(h){if(!h)return"";var k=column(g,mid(h),top).find(function(k){return k.y0<y&&k.y1>y});return k?cellText(it,k,mid(h),half):""};
    var qty=at(q).replace(/\s/g,""),brand=at(b),name=at(mn),no=at(sl).replace(/[.\s]/g,"");
+   if(!model&&name&&!/total/i.test(name)&&QV.test(qty))model="-";
    if(!model)return false;
-   if(!/^\d{1,5}$/.test(qty)){if(/\d/.test(model)&&!/total/i.test(model))out.push({bad:model});return false}
+   if(!QV.test(qty)){if(!/total/i.test(model))out.push({bad:model});return false}
    // merged cell that continues from the previous page has no text of its own
    var own=brand;
    if(!started&&prev){if(!brand&&b)brand=prev[1];if(!name&&mn)name=prev[0]}
    if(own)started=true;
-   out.push({r:[name,brand,model,+qty],sl:/^\d+$/.test(no)?+no:0});return false})});
+   out.push({r:[name,brand,model,parseInt(qty,10)],sl:/^\d+$/.test(no)?+no:0});return false})});
  return out}
 function norm(s){return String(s).toUpperCase().replace(/\s+/g,"")}
 function finish(sum,sec,bad){
@@ -276,9 +278,10 @@ function extractDocx(xml){
   var H=grid[h],d=at(H,RM),q=at(H,RQ),b=at(H,RB),mn=at(H,/machine|equipment/i),sl=at(H,/^s\.?[ln]\.?(\s*no\.?)?$/i);
   var isSum=inSum||/list of (equipment|machine)/i.test(caption);
   grid.slice(h+1).forEach(function(r){var v=function(i){return i>=0&&r[i]?r[i].v:""},model=v(d),qty=v(q).replace(/\s/g,"");
-   if(!model||r[d].cont||model===H[d].v)return;
-   if(!/^\d{1,5}$/.test(qty)){if(isSum&&/\d/.test(model)&&!/total/i.test(model))bad.push(model);return}
-   var no=v(sl).replace(/[.\s]/g,"");(isSum?sum:sec).push({r:[v(mn),v(b),model,+qty],sl:/^\d+$/.test(no)?+no:0})})})};
+   if(r[d]&&r[d].cont||model===H[d].v)return;
+   if(!model){if(v(mn)&&!/total/i.test(v(mn))&&QV.test(qty))model="-";else return}
+   if(!QV.test(qty)){if(isSum&&!/total/i.test(model))bad.push(model);return}
+   var no=v(sl).replace(/[.\s]/g,"");(isSum?sum:sec).push({r:[v(mn),v(b),model,parseInt(qty,10)],sl:/^\d+$/.test(no)?+no:0})})})};
  walk(doc.getElementsByTagName("w:body")[0]);
  var res=finish(sum,sec,bad);
  res.cover=cover(all(doc,"w:p").slice(0,60).map(function(p){return all(p,"w:t").map(function(e){return e.textContent}).join("")}));
