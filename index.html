@@ -58,7 +58,7 @@ td.n{text-align:center;font-variant-numeric:tabular-nums}
  <button id="rep">Replace all</button>
  <button id="smp" hidden></button>
  <label class="mu">Or file (.txt / .csv): <input type="file" id="fi" accept=".txt,.csv,.tsv" style="width:auto"></label>
- <label class="mu">PDF report: <input type="file" id="fp" accept=".pdf,application/pdf" style="width:auto"></label>
+ <label class="mu">PDF or Word report: <input type="file" id="fp" accept=".pdf,.docx,application/pdf" style="width:auto"></label>
  <label class="mu" id="phl" hidden>Photo of printed list: <input type="file" id="fph" accept="image/*" multiple style="width:auto"></label>
 </div>
 <div class="row"><input id="nm" placeholder="Machine" style="flex:1;min-width:110px"><input id="nb" placeholder="Brand" style="flex:1;min-width:90px"><input id="nd" placeholder="Model" style="flex:1;min-width:110px"><input id="nt" type="number" min="0" placeholder="Qty" style="width:80px"><button id="one">Add row</button></div>
@@ -74,6 +74,7 @@ td.n{text-align:center;font-variant-numeric:tabular-nums}
 </div>
 <script type="application/json" id="sd">{"name":"KTL report","rows":[["Sewing Machine","Brother","S-7190A-913P",36],["Sewing Machine","Brother","KE-430HS-03",4],["Sewing Machine","Brother","BAS-326HX-03A",1],["Sewing Machine","JUKI","MF7923ND",8],["Sewing Machine","JUKI","LBH1790SS",2],["Sewing Machine","JUKI","LK1903SSS301",2],["Sewing Machine","Pegasus","M952-52H",10],["Sewing Machine","Pegasus","W662PC-01G",16],["Sewing Machine","Pegasus","W264HP-01GB",6],["Sewing Machine","Pegasus","W662PC-01G (RP9B)",2],["Sewing Machine","HIKARI","H9VII-7D-5/AK/NP",5],["Sewing Machine","HIKARI","H99V-7C-5/AK",10],["Sewing Machine","HIKARI","HX8VII-14-03C",68],["Sewing Machine","HIKARI","HSAT-K9D",2],["Button Hole Moving Device","VITONI","VT-POLO-ABH",2],["High Speed Inkjet Plotter","Linda","LS-225",2],["Pattern Cutting Machine","SINAJET","FG-1512",1],["Automatic Ultrasonic Loop Attacher Machine","EMPENZO","EPZ-405-LA-TR-AIO-3",1]]}</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script>
 var em=false,rows=[],hist=[],K="mc_rows_v1";
@@ -89,7 +90,7 @@ function parse(txt){
   if(p.length===1&&!/^\d+$/.test(p[0])){var t=p[0].split(/\s+/);
    if(t.length>=3&&/^\d+$/.test(t[t.length-1])){p=[t.slice(0,-2).join(" "),t[t.length-2],t[t.length-1]].filter(Boolean);if(t.length===3)p=[t[0],t[1],t[2]]}
    else{m=p[0];return}}
-  var q=p[p.length-1];if(!/^\d{1,5}$/.test(q))return;if(p.join(" ").search(/[^\x20-\x7e]/)>=0||p.join(" ").length>160)return;
+  var q=p[p.length-1];if(!/^\d{1,5}$/.test(q))return;if(p.join(" ").search(/[^\x20-\x7e\u00a0-\u024f\u2010-\u2122]/)>=0||p.join(" ").length>160)return;
   var d,r=p.slice(0,-1);
   if(r.length>=3){m=r[0];b=r[1];d=r.slice(2).join(" ")}
   else if(r.length===2){b=r[0];d=r[1]}
@@ -157,19 +158,130 @@ function pageRows(it){
    if(!l&&cl.length)l=cl.reduce(function(a,x){return Math.abs(x.c-r.y)<Math.abs(a.c-r.y)?x:a});
    r[c[0]]=l?l.s:""})});
  return rs.map(function(r){return[r.ms,r.bs,r.d,r.t]})}
+// ---- table-cell based report reader ----
+var RQ=/^(q|qty\.?|q'ty|q’ty|qnty|quanti(ty)?)$/i,RM=/^model(\s*(no\.?|number|name))?$/i,RB=/^(brand(\s*name)?|manufacturer|make)$/i;
+function geometry(ol,O){
+ var ctm=[1,0,0,1,0,0],st=[],pend=[],rects=[],lines=[];
+ function mul(a,b){return[a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]]}
+ function pt(x,y){return[ctm[0]*x+ctm[2]*y+ctm[4],ctm[1]*x+ctm[3]*y+ctm[5]]}
+ function add(x1,y1,x2,y2){var r={x0:Math.min(x1,x2),x1:Math.max(x1,x2),y0:Math.min(y1,y2),y1:Math.max(y1,y2)},w=r.x1-r.x0,h=r.y1-r.y0;
+  if(w>3&&h>3)rects.push(r);else if(w>3&&h<=2)lines.push(r)}
+ var paint=[O.fill,O.eoFill,O.stroke,O.closeStroke,O.fillStroke,O.eoFillStroke,O.closeFillStroke,O.closeEOFillStroke];
+ ol.fnArray.forEach(function(f,n){var a=ol.argsArray[n];
+  if(f===O.save)st.push(ctm);else if(f===O.restore)ctm=st.pop()||ctm;
+  else if(f===O.transform)ctm=mul(ctm,a);
+  else if(f===O.paintFormXObjectBegin){st.push(ctm);if(a&&a[0])ctm=mul(ctm,a[0])}
+  else if(f===O.paintFormXObjectEnd)ctm=st.pop()||ctm;
+  else if(f===O.constructPath){var c=a[1],k=0,sub=null;
+   // each subpath (rectangle command or move/line loop) is kept as its bounding box
+   var flush=function(){if(sub){var xs=sub.map(function(p){return p[0]}),ys=sub.map(function(p){return p[1]});pend.push([Math.min.apply(null,xs),Math.min.apply(null,ys),Math.max.apply(null,xs),Math.max.apply(null,ys)]);sub=null}};
+   a[0].forEach(function(op){
+    if(op===O.rectangle){flush();var x=c[k],y=c[k+1],w=c[k+2],h=c[k+3];k+=4;sub=[pt(x,y),pt(x+w,y+h)];flush()}
+    else if(op===O.moveTo){flush();sub=[pt(c[k],c[k+1])];k+=2}
+    else if(op===O.lineTo){if(sub)sub.push(pt(c[k],c[k+1]));k+=2}
+    else if(op===O.curveTo){k+=6}else if(op===O.curveTo2||op===O.curveTo3){k+=4}});
+   flush()}
+  else if(paint.indexOf(f)>=0){pend.forEach(function(p){add(p[0],p[1],p[2],p[3])});pend=[]}
+  else if(f===O.endPath)pend=[]});
+ // drop text-highlight boxes drawn inside a cell
+ rects=rects.filter(function(r){return!(r.y1-r.y0<20&&rects.some(function(c){return c!==r&&r.x0-c.x0>2&&c.x1-r.x1>2&&r.y0>=c.y0-.5&&r.y1<=c.y1+.5}))});
+ return{rects:rects,lines:lines}}
+// cells of the column at position x, below "top", ordered top to bottom
+function column(g,x,top){
+ var c=g.rects.filter(function(r){return r.x0<x&&r.x1>x&&r.y1<=top+1}).sort(function(a,b){return b.y1-a.y1||(b.y1-b.y0)-(a.y1-a.y0)}),out=[];
+ c.forEach(function(r){var l=out[out.length-1];if(!l||r.y1<=l.y0+1.5)out.push(r)});
+ if(out.length<2){var ys=g.lines.filter(function(l){return l.x0<x&&l.x1>x&&l.y0<=top+2}).map(function(l){return l.y0}).sort(function(a,b){return b-a}).filter(function(y,i,a){return!i||a[i-1]-y>3});
+  out=[];for(var i=1;i<ys.length;i++)out.push({y0:ys[i],y1:ys[i-1],x0:null,x1:null})}
+ return out}
+function cellText(it,c,x,half){var x0=c.x0===null?x-half:c.x0,x1=c.x1===null?x+half:c.x1;
+ return joinIt(it.filter(function(i){var cx=i.x+i.w/2,cy=i.y+i.h*.3;return cx>x0&&cx<x1&&cy>c.y0&&cy<c.y1}))}
+function cellRows(it,g,prev){
+ var mid=function(i){return i.x+i.w/2},out=[],used=[];
+ it.filter(function(i){return RM.test(i.s)}).sort(function(a,b){return b.y-a.y}).forEach(function(d){
+  var near=function(i){return Math.abs(i.y-d.y)<30};
+  var q=it.find(function(i){return near(i)&&i.x>d.x&&RQ.test(i.s)});if(!q||used.some(function(y){return Math.abs(y-d.y)<30}))return;used.push(d.y);
+  var b=it.find(function(i){return near(i)&&i.x<d.x&&RB.test(i.s)});
+  var mn=it.filter(function(i){return near(i)&&i.x<(b||d).x-5&&/machine|equipment/i.test(i.s)}).pop();
+  var sl=it.find(function(i){return near(i)&&i.x<(mn||b||d).x&&/^s\.?[ln]\.?(\s*no\.?)?$/i.test(i.s)});
+  var head=column(g,mid(d),1e9).find(function(c){return c.y0<d.y+2&&c.y1>d.y});
+  var top=head?head.y0:d.y-3,half=Math.max(20,(mid(q)-mid(d))/2),last=null,started=false;
+  column(g,mid(d),top).some(function(c){
+   if(last!==null&&last-c.y1>8)return true;if(last===null&&top-c.y1>45)return true;last=c.y0;
+   var y=(c.y0+c.y1)/2,model=cellText(it,c,mid(d),half);
+   var at=function(h){if(!h)return"";var k=column(g,mid(h),top).find(function(k){return k.y0<y&&k.y1>y});return k?cellText(it,k,mid(h),half):""};
+   var qty=at(q).replace(/\s/g,""),brand=at(b),name=at(mn),no=at(sl).replace(/[.\s]/g,"");
+   if(!model)return false;
+   if(!/^\d{1,5}$/.test(qty)){if(/\d/.test(model)&&!/total/i.test(model))out.push({bad:model});return false}
+   // merged cell that continues from the previous page has no text of its own
+   var own=brand;
+   if(!started&&prev){if(!brand&&b)brand=prev[1];if(!name&&mn)name=prev[0]}
+   if(own)started=true;
+   out.push({r:[name,brand,model,+qty],sl:/^\d+$/.test(no)?+no:0});return false})});
+ return out}
+function norm(s){return String(s).toUpperCase().replace(/\s+/g,"")}
+function finish(sum,sec,bad){
+ var use=sum.length?sum:sec,rows=use.map(function(o){return o.r}),notes=[];
+ if(sum.length&&sec.length){var have={},diff={},miss={};
+  sum.forEach(function(o){var k=norm(o.r[2]);have[k]=(have[k]||[]).concat(o.r[3])});
+  sec.forEach(function(o){var k=norm(o.r[2]),h=have[k];if(!h)miss[o.r[2]]=1;else if(h.indexOf(o.r[3])<0&&h.reduce(function(a,x){return a+x},0)!==o.r[3])diff[o.r[2]+" (summary "+h.join("+")+", section "+o.r[3]+")"]=1});
+  if(Object.keys(miss).length)notes.push("In sections but not in summary: "+Object.keys(miss).join("; "));
+  if(Object.keys(diff).length)notes.push("Quantity differs: "+Object.keys(diff).join("; "))}
+ var sl=use.map(function(o){return o.sl}).filter(Boolean),gap=[];
+ if(sl.length){var mx=Math.max.apply(null,sl);for(var n=1;n<=mx;n++)if(sl.indexOf(n)<0)gap.push(n);if(gap.length)notes.push("Sl numbers not read: "+gap.join(", "))}
+ if(bad.length)notes.push("No quantity found for: "+bad.join("; "));
+ return{rows:rows,note:rows.length+" row(s) read from "+(sum.length?"the executive summary":"the machine tables")+". "+notes.join(". ")+(notes.length?". ":"")+"Please verify."}}
+async function extractPdf(pdf,O){
+ var sum=[],sec=[],bad=[],prev=null;
+ for(var p=1;p<=pdf.numPages;p++){
+  var page=await pdf.getPage(p),tc=await page.getTextContent();
+  var it=tc.items.filter(function(i){return i.str.trim()}).map(function(i){return{s:i.str.trim(),x:i.transform[4],y:i.transform[5],h:i.height||10,w:i.width||0}});
+  var isSum=/executive\s*summary/i.test(it.map(function(i){return i.s}).join(" "));
+  var r=cellRows(it,geometry(await page.getOperatorList(),O),isSum?prev:null);
+  if(!r.some(function(o){return o.r}))r=pageRows(it).map(function(a){return{r:a,sl:0}});
+  r.forEach(function(o){o.p=p;if(o.bad){if(isSum)bad.push(o.bad)}else{(isSum?sum:sec).push(o);if(isSum)prev=o.r}})}
+ // a row at a page bottom whose machine name is printed on the next page
+ for(var i=sum.length-2;i>=0;i--){var a=sum[i],z=sum[i+1];if(!a.r[0]&&z.p>a.p&&a.r[1]===z.r[1])a.r[0]=z.r[0]}
+ return finish(sum,sec,bad)}
+function extractDocx(xml){
+ var doc=new DOMParser().parseFromString(xml,"application/xml");
+ var kids=function(n,t){return Array.prototype.filter.call(n.childNodes,function(c){return c.nodeName===t})};
+ var all=function(n,t){return Array.prototype.slice.call(n.getElementsByTagName(t))};
+ var text=function(n){return all(n,"w:p").map(function(p){return all(p,"*").map(function(e){return e.nodeName==="w:t"?e.textContent:e.nodeName==="w:tab"||e.nodeName==="w:br"?" ":""}).join("")}).join(" ").replace(/-\s+/g,"-").replace(/\s+/g," ").trim()};
+ var sum=[],sec=[],bad=[],inSum=false,caption="";
+ var walk=function(n){Array.prototype.forEach.call(n.childNodes,function(el){
+  if(el.nodeName==="w:sdt"||el.nodeName==="w:sdtContent")return walk(el);
+  if(el.nodeName==="w:p"){var t=all(el,"w:t").map(function(e){return e.textContent}).join("").trim();
+   if(!t)return;caption=t;if(/^executive\s*summary$/i.test(t))inSum=true;else if(/^(\d+\.?\s*)?introduction$/i.test(t))inSum=false;return}
+  if(el.nodeName!=="w:tbl")return;
+  var above=[],grid=kids(el,"w:tr").map(function(tr){var row=[],col=0;
+   var pr=kids(tr,"w:trPr")[0],gb=pr&&kids(pr,"w:gridBefore")[0];if(gb)col=+gb.getAttribute("w:val");
+   kids(tr,"w:tc").forEach(function(tc){var cp=kids(tc,"w:tcPr")[0],gs=cp&&kids(cp,"w:gridSpan")[0],vm=cp&&kids(cp,"w:vMerge")[0],span=gs?+gs.getAttribute("w:val"):1;
+    var cont=vm&&vm.getAttribute("w:val")!=="restart",cell=cont&&above[col]?{v:above[col].v,cont:true}:{v:text(tc),cont:false};
+    for(var i=0;i<span;i++)row[col+i]=above[col+i]=cell;col+=span});return row});
+  var at=function(row,re){for(var i=0;i<row.length;i++)if(row[i]&&re.test(row[i].v))return i;return-1};
+  var h=grid.findIndex(function(r){return at(r,RM)>=0&&at(r,RQ)>=0});if(h<0)return;
+  var H=grid[h],d=at(H,RM),q=at(H,RQ),b=at(H,RB),mn=at(H,/machine|equipment/i),sl=at(H,/^s\.?[ln]\.?(\s*no\.?)?$/i);
+  var isSum=inSum||/list of (equipment|machine)/i.test(caption);
+  grid.slice(h+1).forEach(function(r){var v=function(i){return i>=0&&r[i]?r[i].v:""},model=v(d),qty=v(q).replace(/\s/g,"");
+   if(!model||r[d].cont||model===H[d].v)return;
+   if(!/^\d{1,5}$/.test(qty)){if(isSum&&/\d/.test(model)&&!/total/i.test(model))bad.push(model);return}
+   var no=v(sl).replace(/[.\s]/g,"");(isSum?sum:sec).push({r:[v(mn),v(b),model,+qty],sl:/^\d+$/.test(no)?+no:0})})})};
+ walk(doc.getElementsByTagName("w:body")[0]);
+ return finish(sum,sec,bad)}
+function show(res){var msg=$("msg");if(!res.rows.length){msg.textContent="No machine table (Model and Quantity columns) found. Use paste instead.";return}
+ rows=[];hist=[];addList(res.rows);$("inp").open=false;msg.textContent=res.note}
 async function readPdf(file){
- var msg=$("msg");msg.textContent="Reading PDF...";$("sn").value=file.name.replace(/\.[^.]+$/,"");
+ var msg=$("msg");msg.textContent="Reading report...";$("sn").value=file.name.replace(/\.[^.]+$/,"");
  try{
+  if(/\.docx$/i.test(file.name)){
+   if(!window.JSZip)throw new Error("Word library not loaded");
+   var zip=await JSZip.loadAsync(await file.arrayBuffer()),f=zip.file("word/document.xml");
+   if(!f)throw new Error("not a Word .docx file");show(extractDocx(await f.async("string")));return}
   if(!window.pdfjsLib)throw new Error("PDF library not loaded");
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-  var pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false,verbosity:0}).promise,out=[];
-  for(var p=1;p<=pdf.numPages;p++){
-   var tc=await(await pdf.getPage(p)).getTextContent();
-   var it=tc.items.filter(function(i){return i.str.trim()}).map(function(i){return{s:i.str.trim(),x:i.transform[4],y:i.transform[5],h:i.height||10,w:i.width||0}});
-   out=out.concat(pageRows(it))}
-  if(!out.length){msg.textContent="No machine table (Brand / Model / Quantity) found in this PDF. Use paste instead.";return}
-  rows=[];hist=[];addList(out);$("inp").open=false;msg.textContent=out.length+" row(s) read from PDF. Please verify Machine and Brand cells (tap to edit)."
- }catch(e){msg.textContent="PDF read failed ("+(e&&e.message||e)+"). Use paste instead."}}
+  var pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false,verbosity:0}).promise;
+  show(await extractPdf(pdf,pdfjsLib.OPS))
+ }catch(e){msg.textContent="Report read failed ("+(e&&e.message||e)+"). Use paste instead."}}
 $("fp").onchange=function(){var f=this.files[0];if(f)readPdf(f);this.value=""};
 var smp=null;
 try{if(window.claude&&claude.use)claude.use("sample").then(function(x){if(x){smp=x;$("phl").hidden=false}}).catch(function(){})}catch(e){}
