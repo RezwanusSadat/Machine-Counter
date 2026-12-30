@@ -50,6 +50,13 @@ td.n{text-align:center;font-variant-numeric:tabular-nums}
 #ld i{width:64px;height:64px;border-radius:50%;border:6px solid var(--bd);border-top-color:var(--pr);animation:spin .9s linear infinite}
 #ld b{font-size:18px}
 @keyframes spin{to{transform:rotate(360deg)}}
+.noq td{background:color-mix(in srgb,var(--wa) 24%,var(--card))}
+.noq td:first-child{box-shadow:inset 4px 0 var(--wa)}
+td.qm{position:relative;font-size:20px;font-weight:700;color:var(--wa);height:50px}
+.qb{position:absolute;top:2px;right:1px;padding:0;width:22px;height:22px;min-width:0;line-height:1;font-size:13px;border-color:var(--wa);border-radius:6px}
+#qin{padding:6px 2px;text-align:center}
+.qn{margin:0 0 10px;padding:8px 12px;border:1px solid var(--wa);border-radius:10px;color:var(--wa);font-weight:600}
+.qn[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -75,6 +82,7 @@ td.n{text-align:center;font-variant-numeric:tabular-nums}
  <div class="pb"><i id="pg"></i></div>
  <button id="undo">Undo</button><button id="rst">Reset counts</button><button id="clr" class="d">Reset all data</button>
 </div>
+<p id="qn" class="qn" role="status" hidden></p>
 <div class="sc"><table><thead><tr><th style="width:19%">Brand</th><th style="width:40%">Model (tap)</th><th class="n" style="width:11%">Total</th><th class="n" style="width:13%">Counted</th><th class="n" style="width:17%">Fix</th></tr></thead><tbody id="tb"></tbody></table></div>
 <div class="row adm"><input id="sn" placeholder="Sample name (for default sample)" style="flex:1;min-width:140px"><button id="sv">Save as default sample</button></div>
 <details id="gh" class="adm"><summary>Publish settings (only for the person who updates the sample)</summary>
@@ -88,7 +96,7 @@ td.n{text-align:center;font-variant-numeric:tabular-nums}
 <script>
 // Paste the Cloudflare Worker URL between the quotes (https://....workers.dev):
 var API="https://machine-counter.rezwan-bensol.workers.dev";
-var meta=null;
+var meta=null,saved=null,qe=-1;
 var em=false,rows=[],hist=[],K="mc_rows_v1";
 var $=function(i){return document.getElementById(i)};
 function save(){try{localStorage.setItem(K,JSON.stringify(rows))}catch(e){}}
@@ -114,15 +122,19 @@ function render(){
  var f=$("q").value.toLowerCase(),h="",last=null,T=0,C=0;
  rows.forEach(function(r,i){T+=r.t;C+=r.c;
   var s=(r.m+" "+r.b+" "+r.d).toLowerCase();if(f&&s.indexOf(f)<0)return;
-  var cl=r.c===r.t?"s-ok":r.c>r.t?"s-er":r.c>0?"s-wa":"";
+  var cl=!r.t?(r.c>0?"s-wa":""):r.c===r.t?"s-ok":r.c>r.t?"s-er":r.c>0?"s-wa":"";
   if(r.m!==last){h+='<tr class="gr"><td colspan="5">'+esc(r.m||"-")+"</td></tr>";last=r.m}
-  var mc=em?'<td contenteditable data-e="d" data-r="'+i+'">'+esc(r.d)+'</td>':'<td><button class="mb'+(r.t>0&&r.c===r.t?" b-ok":r.c>r.t?" b-er":"")+'" data-i="'+i+'">'+esc(r.d)+'</button></td>';
-  var tc=em?'<td class="n" contenteditable data-e="t" data-r="'+i+'">'+r.t+'</td>':'<td class="n">'+r.t+'</td>';
+  var mc=em?'<td contenteditable data-e="d" data-r="'+i+'">'+esc(r.d)+'</td>':'<td><button class="mb'+(r.t>0&&r.c===r.t?" b-ok":r.t>0&&r.c>r.t?" b-er":"")+'" data-i="'+i+'">'+esc(r.d)+'</button></td>';
+  var tc=qe===i?'<td class="n"><input id="qin" type="number" min="1" inputmode="numeric" data-r="'+i+'" aria-label="Quantity"></td>'
+   :em?'<td class="n" contenteditable data-e="t" data-r="'+i+'">'+(r.t||"?")+'</td>'
+   :r.t?'<td class="n">'+r.t+'</td>':'<td class="n qm">?<button class="qb" data-q="'+i+'" aria-label="Add quantity" title="Add quantity">&#9998;</button></td>';
   var bc=em?'<td contenteditable data-e="b" data-r="'+i+'">'+esc(r.b)+'</td>':'<td>'+esc(r.b)+'</td>';
-  h+='<tr>'+bc+mc+tc+'<td class="n c '+cl+'">'+r.c+'</td><td class="n"><button class="sm" data-m="'+i+'">&minus;</button><button class="sm" data-x="'+i+'">&times;</button></td></tr>'});
+  h+=(r.t?'<tr>':'<tr class="noq">')+bc+mc+tc+'<td class="n c '+cl+'">'+r.c+'</td><td class="n"><button class="sm" data-m="'+i+'">&minus;</button><button class="sm" data-x="'+i+'">&times;</button></td></tr>'});
  $("tb").innerHTML=h||'<tr><td colspan="5" class="mu">No machines loaded yet.</td></tr>';
+ var nq=rows.filter(function(r){return!r.t}).length;$("qn").hidden=!nq;$("qn").textContent="\u26a0\ufe0f "+nq+" row(s) have no quantity (marked ?). Tap the \u270e icon on the highlighted row to add it.";
  $("sum").textContent=C+" / "+T;$("pg").style.width=(T?Math.min(100,C/T*100):0)+"%"}
 $("tb").onclick=function(e){var t=e.target.closest("button");if(!t)return;var i;
+ if(t.dataset.q!==undefined){qe=+t.dataset.q;render();var q=$("qin");if(q)q.focus();return}
  if(t.dataset.i!==undefined){i=+t.dataset.i;rows[i].c++;hist.push(i);if(navigator.vibrate)try{navigator.vibrate(15)}catch(x){}}
  else if(t.dataset.m!==undefined){i=+t.dataset.m;if(rows[i].c>0)rows[i].c--}
  else if(t.dataset.x!==undefined){i=+t.dataset.x;if(!t.dataset.s){t.dataset.s=1;t.textContent="Sure?";setTimeout(function(){t.dataset.s="";t.innerHTML="&times;"},2500);return}rows.splice(i,1);hist=[];saveLast()}
@@ -134,8 +146,15 @@ var carm=false;$("clr").onclick=function(){var b=this;if(!carm){carm=true;b.text
 $("one").onclick=function(){var d=$("nd").value.trim(),t=+$("nt").value;if(!d||!t)return;addList([[$("nm").value.trim(),$("nb").value.trim(),d,t]]);$("nd").value="";$("nt").value=""};
 var _r=render;render=function(){$("qx").hidden=!$("q").value;_r()};
 $("q").oninput=render;$("qx").onclick=function(){$("q").value="";render();$("q").focus()};
-$("tb").addEventListener("focusout",function(e){var t=e.target;if(t.dataset&&t.dataset.e&&rows[+t.dataset.r]){var f=t.dataset.e,v=t.textContent.trim();if(f==="t"){rows[+t.dataset.r].t=parseInt(v,10)||0;render()}else rows[+t.dataset.r][f]=v;save();saveLast()}});
+$("tb").addEventListener("focusout",function(e){var t=e.target;if(t.dataset&&t.dataset.e&&rows[+t.dataset.r]){var f=t.dataset.e,v=t.textContent.trim();if(f==="t"){var i=+t.dataset.r,n=parseInt(v,10)||0;if(n!==rows[i].t)setQty(i,n)}else rows[+t.dataset.r][f]=v;save();saveLast()}});
 $("ed").onclick=function(){em=!em;this.textContent=em?"Done editing":"Edit mode";$("addrow").hidden=!em;render()};
+function setQty(i,v){var r=rows[i];if(!r)return;r.t=v;save();saveLast();render();
+ // only the quantity is written back, not rows removed or edited on this device
+ if(v&&saved&&meta&&API&&saved[r.k]){saved[r.k][3]=v;var m=$("msg");m.className="mu";m.textContent="Saving quantity...";
+  publish(saved).then(function(){m.textContent="Quantity saved for "+r.d+"."}).catch(function(x){m.textContent="Quantity kept on this screen but NOT saved: "+((x&&x.message)||x)})}}
+function closeQty(q){if(qe<0)return;var i=+q.dataset.r,v=parseInt(q.value,10);qe=-1;if(v>0)setQty(i,v);else render()}
+$("tb").addEventListener("keydown",function(e){if(e.target.id!=="qin")return;if(e.key==="Enter")closeQty(e.target);else if(e.key==="Escape"){qe=-1;render()}});
+$("tb").addEventListener("focusout",function(e){var q=e.target;if(q.id==="qin")setTimeout(function(){if(q.isConnected)closeQty(q)},0)});
 function joinIt(a){a=a.slice().sort(function(p,z){return Math.abs(p.y-z.y)<3?p.x-z.x:z.y-p.y});var t="",pv=null;
  a.forEach(function(i){if(pv){var same=Math.abs(pv.y-i.y)<3;var gap=same?i.x-(pv.x+(pv.w||0)):9;if(/-$/.test(t)||/^-/.test(i.s)||(same&&pv.w&&gap<1.2))t+=i.s;else t+=" "+i.s}else t=i.s;pv=i});return t}
 function pageRows(it){
@@ -204,7 +223,12 @@ function column(g,x,top){
  return out}
 function cellText(it,c,x,half){var x0=c.x0===null?x-half:c.x0,x1=c.x1===null?x+half:c.x1;
  return joinIt(it.filter(function(i){var cx=i.x+i.w/2,cy=i.y+i.h*.3;return cx>x0&&cx<x1&&cy>c.y0&&cy<c.y1}))}
-function cellRows(it,g,prev){
+function modelText(it,c,x,half){var x0=c.x0===null?x-half:c.x0,x1=c.x1===null?x+half:c.x1,L=[];
+ it.filter(function(i){var cx=i.x+i.w/2,cy=i.y+i.h*.3;return cx>x0&&cx<x1&&cy>c.y0&&cy<c.y1}).sort(function(a,b){return b.y-a.y||a.x-b.x}).forEach(function(i){
+  var l=L[L.length-1];if(l&&Math.abs(l.y-i.y)<4){l.t+=(i.x-l.r>1.2?" ":"")+i.s;l.r=Math.max(l.r,i.x+i.w)}else L.push({y:i.y,t:i.s,l:i.x,r:i.x+i.w})});
+ var out="";L.forEach(function(l,n){var p=L[n-1],cut=p&&(p.t.slice(-1)==="-"||(p.t.indexOf(" ")<0&&p.r-p.l>(x1-x0)-18));out+=(!n||cut?"":" ")+l.t});
+ return out.replace(/-\s+/g,"-").replace(/\s+/g," ").trim()}
+function cellRows(it,g,prev,carry){
  var mid=function(i){return i.x+i.w/2},out=[],used=[];
  it.filter(function(i){return RM.test(i.s)}).sort(function(a,b){return b.y-a.y}).forEach(function(d){
   var near=function(i){return Math.abs(i.y-d.y)<30};
@@ -213,32 +237,43 @@ function cellRows(it,g,prev){
   var mn=it.filter(function(i){return near(i)&&i.x<(b||d).x-5&&/machine|equipment/i.test(i.s)}).pop();
   var sl=it.find(function(i){return near(i)&&i.x<(mn||b||d).x&&/^s\.?[ln]\.?(\s*no\.?)?$/i.test(i.s)});
   var head=column(g,mid(d),1e9).find(function(c){return c.y0<d.y+2&&c.y1>d.y});
-  var top=head?head.y0:d.y-3,half=Math.max(20,(mid(q)-mid(d))/2),last=null,started=false;
-  column(g,mid(d),top).some(function(c){
+  var top=head?head.y0:d.y-3,half=Math.max(20,(mid(q)-mid(d))/2);
+  var qh=column(g,mid(q),1e9).find(function(c){return c.y0<q.y+2&&c.y1>q.y});
+  out.cols={xd:mid(d),xq:mid(q),xb:b?mid(b):null,xmn:mn?mid(mn):null,xsl:sl?mid(sl):null,half:half,d:head,q:qh};
+  readRows(out.cols,top,column(g,mid(d),top))});
+ // next page of the same table without a header row: same column edges as before
+ if(!used.length&&carry&&carry.d&&carry.q&&carry.d.x0!==null){
+  var same=function(a,z){return a.x0!==null&&Math.abs(a.x0-z.x0)<3&&Math.abs(a.x1-z.x1)<3};
+  var cells=column(g,carry.xd,1e9).filter(function(c){return same(c,carry.d)});
+  if(cells.length&&column(g,carry.xq,1e9).some(function(c){return same(c,carry.q)})){out.cols=carry;readRows(carry,cells[0].y1+1,cells)}}
+ return out;
+ function readRows(C,top,cells){
+  var last=null,brandSeen=false,nameSeen=false;
+  cells.some(function(c){
    if(last!==null&&last-c.y1>8)return true;if(last===null&&top-c.y1>45)return true;last=c.y0;
-   var y=(c.y0+c.y1)/2,model=cellText(it,c,mid(d),half);
-   var at=function(h){if(!h)return"";var k=column(g,mid(h),top).find(function(k){return k.y0<y&&k.y1>y});return k?cellText(it,k,mid(h),half):""};
-   var qty=at(q).replace(/\s/g,""),brand=at(b),name=at(mn),no=at(sl).replace(/[.\s]/g,"");
+   var y=(c.y0+c.y1)/2,model=modelText(it,c,C.xd,C.half);
+   var at=function(x){if(x===null)return"";var k=column(g,x,top).find(function(k){return k.y0<y&&k.y1>y});return k?cellText(it,k,x,C.half):""};
+   var qty=at(C.xq).replace(/\s/g,""),brand=at(C.xb),name=at(C.xmn),no=at(C.xsl).replace(/[.\s]/g,"");
    if(!model&&name&&!/total/i.test(name)&&QV.test(qty))model="-";
    if(!model)return false;
-   if(!QV.test(qty)){if(!/total/i.test(model))out.push({bad:model});return false}
+   if(!QV.test(qty)){if(/total/i.test(model))return false;qty="0"}
    // merged cell that continues from the previous page has no text of its own
-   var own=brand;
-   if(!started&&prev){if(!brand&&b)brand=prev[1];if(!name&&mn)name=prev[0]}
-   if(own)started=true;
-   out.push({r:[name,brand,model,parseInt(qty,10)],sl:/^\d+$/.test(no)?+no:0});return false})});
- return out}
+   var ownB=brand,ownN=name;
+   if(prev){if(!brandSeen&&!brand&&C.xb!==null)brand=prev[1];if(!nameSeen&&!name&&C.xmn!==null)name=prev[0]}
+   if(ownB)brandSeen=true;if(ownN)nameSeen=true;
+   out.push({r:[name,brand,model,parseInt(qty,10)],sl:/^\d+$/.test(no)?+no:0});return false})}}
 function norm(s){return String(s).toUpperCase().replace(/\s+/g,"")}
-function finish(sum,sec,bad){
+function finish(sum,sec){
  var use=sum.length?sum:sec,rows=use.map(function(o){return o.r}),notes=[];
  if(sum.length&&sec.length){var have={},diff={},miss={};
   sum.forEach(function(o){var k=norm(o.r[2]);have[k]=(have[k]||[]).concat(o.r[3])});
-  sec.forEach(function(o){var k=norm(o.r[2]),h=have[k];if(!h)miss[o.r[2]]=1;else if(h.indexOf(o.r[3])<0&&h.reduce(function(a,x){return a+x},0)!==o.r[3])diff[o.r[2]+" (summary "+h.join("+")+", section "+o.r[3]+")"]=1});
+  sec.forEach(function(o){if(!o.r[3])return;var k=norm(o.r[2]),h=have[k];if(!h)miss[o.r[2]]=1;else if(h.indexOf(o.r[3])<0&&h.reduce(function(a,x){return a+x},0)!==o.r[3])diff[o.r[2]+" (summary "+h.map(function(x){return x||"?"}).join("+")+", section "+o.r[3]+")"]=1});
   if(Object.keys(miss).length)notes.push("In sections but not in summary: "+Object.keys(miss).join("; "));
   if(Object.keys(diff).length)notes.push("Quantity differs: "+Object.keys(diff).join("; "))}
  var sl=use.map(function(o){return o.sl}).filter(Boolean),gap=[];
  if(sl.length){var mx=Math.max.apply(null,sl);for(var n=1;n<=mx;n++)if(sl.indexOf(n)<0)gap.push(n);if(gap.length)notes.push("Sl numbers not read: "+gap.join(", "))}
- if(bad.length)notes.push("No quantity found for: "+bad.join("; "));
+ var bad=rows.filter(function(r){return!r[3]}).map(function(r){return r[2]});
+ if(bad.length)notes.push("No quantity found (marked ?) for: "+bad.join("; "));
  return{rows:rows,note:rows.length+" row(s) read from "+(sum.length?"the executive summary":"the machine tables")+". "+notes.join(". ")+(notes.length?". ":"")+"Please verify."}}
 function cover(lines){
  lines=lines.map(function(l){return l.replace(/\s+/g," ").trim()}).filter(Boolean);
@@ -250,7 +285,7 @@ function cover(lines){
 function textLines(it){var L=[];it.slice().sort(function(a,b){return b.y-a.y}).forEach(function(i){var l=L[L.length-1];if(l&&Math.abs(l.y-i.y)<4)l.it.push(i);else L.push({y:i.y,it:[i]})});
  return L.map(function(l){return joinIt(l.it)})}
 async function extractPdf(pdf,O){
- var sum=[],sec=[],bad=[],prev=null,cv=null,isRep=false;
+ var sum=[],sec=[],prev=null,cv=null,isRep=false,cols=null;
  for(var p=1;p<=pdf.numPages;p++){
   loading("Reading page "+p+" of "+pdf.numPages+"...");
   var page=await pdf.getPage(p),tc=await page.getTextContent();
@@ -258,18 +293,19 @@ async function extractPdf(pdf,O){
   if(p===1)cv=cover(textLines(it));
   if(/executive\s*summary|energy\s+(assessment|audit)/i.test(it.map(function(i){return i.s}).join(" ")))isRep=true;
   var isSum=/executive\s*summary/i.test(it.map(function(i){return i.s}).join(" "));
-  var r=cellRows(it,geometry(await page.getOperatorList(),O),isSum?prev:null);
+  var r=cellRows(it,geometry(await page.getOperatorList(),O),isSum?prev:null,isSum?cols:null);
+  cols=isSum?r.cols||null:null;
   if(!r.some(function(o){return o.r}))r=pageRows(it).map(function(a){return{r:a,sl:0}});
-  r.forEach(function(o){o.p=p;if(o.bad){if(isSum)bad.push(o.bad)}else{(isSum?sum:sec).push(o);if(isSum)prev=o.r}})}
+  r.forEach(function(o){o.p=p;(isSum?sum:sec).push(o);if(isSum)prev=o.r})}
  // a row at a page bottom whose machine name is printed on the next page
  for(var i=sum.length-2;i>=0;i--){var a=sum[i],z=sum[i+1];if(!a.r[0]&&z.p>a.p&&a.r[1]===z.r[1])a.r[0]=z.r[0]}
- var res=finish(sum,sec,bad);res.cover=cv;res.isReport=isRep;return res}
+ var res=finish(sum,sec);res.cover=cv;res.isReport=isRep;return res}
 function extractDocx(xml){
  var doc=new DOMParser().parseFromString(xml,"application/xml");
  var kids=function(n,t){return Array.prototype.filter.call(n.childNodes,function(c){return c.nodeName===t})};
  var all=function(n,t){return Array.prototype.slice.call(n.getElementsByTagName(t))};
  var text=function(n){return all(n,"w:p").map(function(p){return all(p,"*").map(function(e){return e.nodeName==="w:t"?e.textContent:e.nodeName==="w:tab"||e.nodeName==="w:br"?" ":""}).join("")}).join(" ").replace(/-\s+/g,"-").replace(/\s+/g," ").trim()};
- var sum=[],sec=[],bad=[],inSum=false,caption="";
+ var sum=[],sec=[],inSum=false,caption="";
  var walk=function(n){Array.prototype.forEach.call(n.childNodes,function(el){
   if(el.nodeName==="w:sdt"||el.nodeName==="w:sdtContent")return walk(el);
   if(el.nodeName==="w:p"){var t=all(el,"w:t").map(function(e){return e.textContent}).join("").trim();
@@ -287,10 +323,10 @@ function extractDocx(xml){
   grid.slice(h+1).forEach(function(r){var v=function(i){return i>=0&&r[i]?r[i].v:""},model=v(d),qty=v(q).replace(/\s/g,"");
    if(r[d]&&r[d].cont||model===H[d].v)return;
    if(!model){if(v(mn)&&!/total/i.test(v(mn))&&QV.test(qty))model="-";else return}
-   if(!QV.test(qty)){if(isSum&&!/total/i.test(model))bad.push(model);return}
+   if(!QV.test(qty)){if(/total/i.test(model))return;qty="0"}
    var no=v(sl).replace(/[.\s]/g,"");(isSum?sum:sec).push({r:[v(mn),v(b),model,parseInt(qty,10)],sl:/^\d+$/.test(no)?+no:0})})})};
  walk(doc.getElementsByTagName("w:body")[0]);
- var res=finish(sum,sec,bad);
+ var res=finish(sum,sec);
  res.cover=cover(all(doc,"w:p").slice(0,60).map(function(p){return all(p,"w:t").map(function(e){return e.textContent}).join("")}));
  res.isReport=/executive\s*summary|energy\s+(assessment|audit)/i.test(all(doc,"w:p").map(function(p){return all(p,"w:t").map(function(e){return e.textContent}).join("")}).join(" "));
  return res}
@@ -298,7 +334,7 @@ function warn(t){var m=$("msg");m.textContent="\u26a0\ufe0f "+t+" Nothing was sa
 function show(res,file){var msg=$("msg");msg.className="mu";
  if(!res.isReport){warn("This does not look like an energy assessment report (no Executive Summary or report title found).");return}
  if(!res.rows.length){warn("No machine table (Model and Quantity columns) was found in this report.");return}
- rows=[];hist=[];addList(res.rows);$("inp").open=false;
+ rows=[];hist=[];qe=-1;addList(res.rows);keep(res.rows);$("inp").open=false;
  var c=res.cover||{},co=c.company||(window.prompt&&window.prompt("Company name was not found on the cover page. Type it:"))||"Unknown company";
  meta={company:co,date:c.date||"",file:file||$("sn").value||"Report"};msg.textContent=res.note;autoPublish(res.note)}
 var busy=false;
@@ -392,9 +428,9 @@ async function latest(){
  if(repo())try{var r=await gh("GET",null,lsg("mc_tok"));if(!r.ok&&r.status===401)r=await gh("GET");if(r.ok)return JSON.parse(d8((await r.json()).content))}catch(e){}
  try{var f=await fetch("sample.json?t="+Date.now(),{cache:"no-store"});if(f.ok)return await f.json()}catch(e){}
  return null}
-async function publish(){
+async function publish(list){
  if(!meta)throw new Error("only a list read from an energy report can be saved");
- var tok=lsg("mc_tok"),nm=$("sn").value.trim()||"Saved list",o={name:nm,rows:rows.map(function(r){return[r.m,r.b,r.d,r.t]}),updated:new Date().toISOString()},sha;
+ var tok=lsg("mc_tok"),nm=$("sn").value.trim()||"Saved list",o={name:nm,rows:list||rows.map(function(r){return[r.m,r.b,r.d,r.t]}),updated:new Date().toISOString()},sha;
  var mt=meta;o.company=mt.company;o.date=mt.date;o.file=mt.file;
  if(API){var a=await fetch(API,{method:"POST",body:JSON.stringify(o)}),j=await a.json();if(!j.ok)throw new Error(j.error||"server refused");
   setSD(o);showPrevious();return"Saved under "+o.company+". The Load last data button now shows "+o.file+" ("+o.rows.length+" rows)."}
@@ -402,7 +438,8 @@ async function publish(){
  var p=await gh("PUT",{message:"Update default sample: "+nm,content:u8(JSON.stringify(o)),sha:sha},tok);
  if(!p.ok){var t="";try{t=(await p.json()).message}catch(e){}throw new Error("GitHub said "+p.status+(t?": "+t:""))}
  setSD(o);return"Published: everyone who opens the link now sees "+nm+" ("+o.rows.length+" rows)."}
-function useList(o){rows=o.rows.map(function(r){return{m:r[0],b:r[1],d:r[2],t:r[3],c:0}});hist=[];
+function keep(list){saved=list.map(function(r){return r.slice()});rows.forEach(function(r,i){r.k=i})}
+function useList(o){rows=o.rows.map(function(r){return{m:r[0],b:r[1],d:r[2],t:r[3],c:0}});hist=[];keep(o.rows);qe=-1;
  meta=o.company?{company:o.company,date:o.date,file:o.file}:null;$("sn").value=o.name;$("inp").open=false;$("msg").textContent=rows.length+" row(s) loaded: "+o.name+".";render()}
 async function showPrevious(){if(!API)return;
  try{var j=await(await fetch(API+"/list",{cache:"no-store"})).json(),g={};
